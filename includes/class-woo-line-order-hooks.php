@@ -12,7 +12,10 @@ class Woo_Line_Order_Hooks {
     private $options;
 
     public function __construct() {
-        $this->options = get_option('woo_line_settings');
+        $this->options = get_option('woo_line_settings', array());
+        if (!is_array($this->options)) {
+            $this->options = array();
+        }
         $this->setup_hooks();
     }
 
