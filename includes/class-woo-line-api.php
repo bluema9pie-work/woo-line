@@ -23,16 +23,11 @@ class Woo_Line_Api {
      * @param string $type 通知類型 ('new_order', 'cancelled', 或 'test_latest_order')
      */
     public static function send_notification($order_id, $type = 'new_order') {
-        $options = get_option('woo_line_settings');
+        $options = get_option('woo_line_settings', array());
         $channel_access_token = defined('WOO_LINE_CHANNEL_ACCESS_TOKEN') ? WOO_LINE_CHANNEL_ACCESS_TOKEN : (isset($options['channel_access_token']) ? $options['channel_access_token'] : '');
         $enable_logging = isset($options['enable_logging']) && $options['enable_logging'] === 'yes';
 
         try {
-            $notification_key = '_line_notification_sent_' . $type;
-            if ($type !== 'test_latest_order' && get_post_meta($order_id, $notification_key, true)) {
-                return;
-            }
-
             if (!$order_id) {
                 throw new Exception('無效的訂單 ID');
             }
@@ -40,6 +35,13 @@ class Woo_Line_Api {
             $order = wc_get_order($order_id);
             if (!$order) {
                 throw new Exception('無法取得訂單物件，訂單 ID：' . $order_id);
+            }
+
+            // processing 與 new_order 共用同一則「主要通知」模板與去重鍵
+            $normalized_type = ($type === 'processing') ? 'new_order' : $type;
+            $notification_key = '_line_notification_sent_' . $normalized_type;
+            if ($normalized_type !== 'test_latest_order' && $order->get_meta($notification_key, true)) {
+                return;
             }
 
             $group_id = isset($options['group_id']) ? $options['group_id'] : '';
@@ -62,16 +64,19 @@ class Woo_Line_Api {
             }
             $products_text = !empty($items_list) ? " " . implode("\n ", $items_list) : "無商品資料";
 
+            $date_created = $order->get_date_created();
+            $order_time = $date_created ? wp_date('Y-m-d H:i:s', $date_created->getTimestamp()) : '';
+
             // 建立簡碼陣列
             $shortcodes = array(
                 '[order-id]' => $order_id,
-                '[order-time]' => wp_date('Y-m-d H:i:s', $order->get_date_created()->getTimestamp()),
+                '[order-time]' => $order_time,
                 '[order-name]' => $order->get_billing_first_name() . ' ' . $order->get_billing_last_name(),
                 '[order-product]' => $products_text,
                 '[payment-method]' => $order->get_payment_method_title(),
-                '[total]' => number_format($order->get_total(), 0),
+                '[total]' => number_format((float) $order->get_total(), 0),
                 '[customer_note]' => $order->get_customer_note() ?: '',
-                '[order-admin-link]' => admin_url('admin.php?page=wc-orders&action=edit&id=' . $order_id)
+                '[order-admin-link]' => $order->get_edit_order_url()
             );
 
             $billing_data = $order->get_data()['billing'];
@@ -115,7 +120,7 @@ class Woo_Line_Api {
 
             // 根據通知類型選擇模板
             $template = '';
-            switch ($type) {
+            switch ($normalized_type) {
                 case 'cancelled':
                     $template = isset($options['cancelled_message_template']) ? $options['cancelled_message_template'] : '';
                     if (empty($template)) {
@@ -187,8 +192,10 @@ class Woo_Line_Api {
                 throw new Exception('LINE API 錯誤（' . $response_code . '）：' . $error_message);
             }
 
-            if ($type !== 'test_latest_order') {
-                update_post_meta($order_id, $notification_key, true);
+            if ($normalized_type !== 'test_latest_order') {
+                // 使用訂單物件 API，相容 HPOS 與傳統 post meta
+                $order->update_meta_data($notification_key, 'yes');
+                $order->save();
             }
 
         } catch (Exception $e) {
@@ -201,24 +208,14 @@ class Woo_Line_Api {
         }
     }
 
-    // 新增：取得預設的新訂單模板
+    // 取得預設的新訂單模板（與設定頁 sanitize 預設值保持一致）
     private static function get_default_message_template() {
-        return "🔔叮咚！有一筆新的訂單！\n" .
-            "訂單編號: [order-id]\n" .
-            "訂購時間: [order-time]\n" .
-            "訂購人: [billing_last_name][billing_first_name]\n" .
-            "訂購項目:\n[order-product]\n" .
-            "付款方式: [payment-method]\n" .
-            "總金額: [total] 元";
+        return "🔔 您有新訂單！\n訂單編號: [order-id]\n訂購時間: [order-time]\n訂購人: [order-name]\n訂購項目:\n[order-product]\n付款方式: [payment-method]\n總金額: [total] 元\n訂單備註: [customer_note]";
     }
 
-    // 新增：取得預設的取消訂單模板
+    // 取得預設的取消訂單模板（與設定頁 sanitize 預設值保持一致）
     private static function get_default_cancelled_message_template() {
-        return "⚠️ 訂單已取消通知\n" .
-            "訂單編號: [order-id]\n" .
-            "訂購人: [billing_last_name][billing_first_name]\n" .
-            "取消訂單項目:\n[order-product]\n" .
-            "訂單金額: [total] 元";
+        return "⚠️ 訂單已取消通知！\n訂單編號: [order-id]\n訂購人: [billing_last_name][billing_first_name]\n取消訂單項目:\n[order-product]\n訂單金額: [total] 元";
     }
 
     /**
@@ -227,7 +224,7 @@ class Woo_Line_Api {
      * @return array 包含狀態和訊息的陣列
      */
     public static function send_test_message() {
-        $options = get_option('woo_line_settings');
+        $options = get_option('woo_line_settings', array());
         $channel_access_token = defined('WOO_LINE_CHANNEL_ACCESS_TOKEN') ? WOO_LINE_CHANNEL_ACCESS_TOKEN : (isset($options['channel_access_token']) ? $options['channel_access_token'] : '');
         $group_id = isset($options['group_id']) ? $options['group_id'] : '';
         $enable_logging = isset($options['enable_logging']) && $options['enable_logging'] === 'yes';
@@ -347,7 +344,7 @@ class Woo_Line_Api {
      * @return array 包含狀態和訊息的陣列
      */
     public static function send_latest_order_test() {
-        $options = get_option('woo_line_settings');
+        $options = get_option('woo_line_settings', array());
         $enable_logging = isset($options['enable_logging']) && $options['enable_logging'] === 'yes';
 
         try {
@@ -405,7 +402,7 @@ class Woo_Line_Api {
      * @return WP_REST_Response Response object.
      */
     public static function handle_webhook($request) {
-        $options = get_option('woo_line_settings');
+        $options = get_option('woo_line_settings', array());
         $channel_secret = defined('WOO_LINE_CHANNEL_SECRET') ? WOO_LINE_CHANNEL_SECRET : (isset($options['channel_secret']) ? $options['channel_secret'] : '');
         $enable_logging = isset($options['enable_logging']) && $options['enable_logging'] === 'yes';
 
@@ -426,14 +423,17 @@ class Woo_Line_Api {
         $hash = hash_hmac('sha256', $body, $channel_secret, true);
         $calculated_signature = base64_encode($hash);
 
-        if ($signature !== $calculated_signature) {
+        if (!hash_equals($calculated_signature, $signature)) {
             self::log_webhook_event('error', 'Webhook 簽名驗證失敗。', $enable_logging);
             return new WP_REST_Response(array('message' => 'Invalid signature'), 400);
         }
 
         $events = json_decode($body, true);
-        if (isset($events['events'])) {
+        if (isset($events['events']) && is_array($events['events'])) {
             $current_groups = get_option('woo_line_groups', array());
+            if (!is_array($current_groups)) {
+                $current_groups = array();
+            }
             $updated = false;
 
             foreach ($events['events'] as $event) {
@@ -441,25 +441,32 @@ class Woo_Line_Api {
                 $source_type = isset($event['source']['type']) ? $event['source']['type'] : null;
                 $group_id = ($source_type === 'group' && isset($event['source']['groupId'])) ? $event['source']['groupId'] : null;
 
-                if ($group_id) {
-                    self::log_webhook_event('info', '收到來自 Group ID [' . $group_id . '] 的事件: [' . $event_type . ']', $enable_logging);
-                    // 如果是 join 事件或 message 事件，且群組尚未記錄，則嘗試獲取群組名稱並儲存
-                    if (($event_type === 'join' || $event_type === 'message') && !isset($current_groups[$group_id])) {
-                        $group_name = self::get_group_name($group_id);
-                        if ($group_name) {
-                            $current_groups[$group_id] = $group_name;
-                            $updated = true;
-                            self::log_webhook_event('info', '已成功記錄新的 Group ID [' . $group_id . ']，名稱: [' . $group_name . ']。', $enable_logging);
-                        } else {
-                             self::log_webhook_event('warning', '無法獲取 Group ID [' . $group_id . '] 的名稱。', $enable_logging);
-                        }
-                    }
-                } elseif ($event_type === 'leave' && $source_type === 'group') {
-                    $group_id_left = isset($event['source']['groupId']) ? $event['source']['groupId'] : null;
-                    if ($group_id_left && isset($current_groups[$group_id_left])) {
-                        unset($current_groups[$group_id_left]);
+                if (!$group_id) {
+                    continue;
+                }
+
+                self::log_webhook_event('info', '收到來自 Group ID [' . $group_id . '] 的事件: [' . $event_type . ']', $enable_logging);
+
+                // leave 事件：Bot 離開群組時從記錄中移除
+                // 注意：leave 事件同樣帶有 groupId，不可放在 elseif，否則永遠不會執行
+                if ($event_type === 'leave') {
+                    if (isset($current_groups[$group_id])) {
+                        unset($current_groups[$group_id]);
                         $updated = true;
-                        self::log_webhook_event('info', 'Bot 已離開 Group ID [' . $group_id_left . ']，已從記錄中移除。', $enable_logging);
+                        self::log_webhook_event('info', 'Bot 已離開 Group ID [' . $group_id . ']，已從記錄中移除。', $enable_logging);
+                    }
+                    continue;
+                }
+
+                // join / message 事件：記錄尚未儲存的群組
+                if (($event_type === 'join' || $event_type === 'message') && !isset($current_groups[$group_id])) {
+                    $group_name = self::get_group_name($group_id);
+                    if ($group_name) {
+                        $current_groups[$group_id] = $group_name;
+                        $updated = true;
+                        self::log_webhook_event('info', '已成功記錄新的 Group ID [' . $group_id . ']，名稱: [' . $group_name . ']。', $enable_logging);
+                    } else {
+                        self::log_webhook_event('warning', '無法獲取 Group ID [' . $group_id . '] 的名稱。', $enable_logging);
                     }
                 }
             }
@@ -479,7 +486,7 @@ class Woo_Line_Api {
      * @return string|false 群組名稱或 false
      */
     private static function get_group_name($group_id) {
-        $options = get_option('woo_line_settings');
+        $options = get_option('woo_line_settings', array());
         $channel_access_token = defined('WOO_LINE_CHANNEL_ACCESS_TOKEN') ? WOO_LINE_CHANNEL_ACCESS_TOKEN : (isset($options['channel_access_token']) ? $options['channel_access_token'] : '');
         $enable_logging = isset($options['enable_logging']) && $options['enable_logging'] === 'yes';
 

@@ -3,7 +3,7 @@
  * Plugin Name: WooCommerce LINE 訂單通知
  * Plugin URI: https://aquarius.com.tw/
  * Description: 當有新訂單時，透過 LINE Messaging API 發送通知至指定群組
- * Version: 1.2.1
+ * Version: 1.2.2
  * Author: Aquarius
  * Author URI: https://aquarius.com.tw/
  * License: GPL-3.0-or-later
@@ -19,7 +19,7 @@ if (!defined('ABSPATH')) {
 define('WOO_LINE_PLUGIN_FILE', __FILE__);
 define('WOO_LINE_PLUGIN_PATH', plugin_dir_path(__FILE__));
 define('WOO_LINE_PLUGIN_URL', plugin_dir_url(__FILE__));
-define('WOO_LINE_VERSION', '1.2.1');
+define('WOO_LINE_VERSION', '1.2.2');
 
 /**
  * 檢查 WooCommerce 是否啟用
@@ -44,10 +44,33 @@ function woo_line_woocommerce_inactive_notice() {
 }
 
 /**
+ * 判斷 WooCommerce 外掛是否已啟用（啟用鉤子階段 class 可能尚未載入）
+ */
+function woo_line_is_woocommerce_plugin_active() {
+    if (!function_exists('is_plugin_active')) {
+        require_once ABSPATH . 'wp-admin/includes/plugin.php';
+    }
+
+    if (is_plugin_active('woocommerce/woocommerce.php')) {
+        return true;
+    }
+
+    if (is_multisite()) {
+        $network_plugins = get_site_option('active_sitewide_plugins', array());
+        if (isset($network_plugins['woocommerce/woocommerce.php'])) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
  * 外掛啟用時檢查相依性
  */
 function woo_line_plugin_activate() {
-    if (!woo_line_check_woocommerce_active()) {
+    // 啟用當下其他外掛可能尚未載入，不可依賴 class_exists('WooCommerce')
+    if (!woo_line_is_woocommerce_plugin_active()) {
         deactivate_plugins(plugin_basename(__FILE__));
         wp_die(
             __('WooCommerce LINE 訂單通知需要啟用 WooCommerce。請先安裝並啟用 WooCommerce。', 'woo-line-notification'),

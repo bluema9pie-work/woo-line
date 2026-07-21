@@ -82,6 +82,15 @@
 
 ## 📜 更新日誌 (Changelog)
 
+= 1.2.2 = (2026-07-21)
+*   **修正**：Webhook `leave` 事件因邏輯錯誤永遠不會從群組列表移除已離開的群組。
+*   **修正**：訂單通知去重改用訂單物件 meta API，相容 WooCommerce HPOS。
+*   **修正**：`[order-admin-link]` 改用 `$order->get_edit_order_url()`，同時支援 HPOS 與傳統訂單儲存。
+*   **修正**：外掛啟用時改以 `is_plugin_active` 檢查 WooCommerce，避免因 class 尚未載入而誤判失敗。
+*   **修正**：`get_option('woo_line_settings')` 補上預設空陣列，避免 PHP 8 在尚未儲存設定時出現警告。
+*   **修正**：後台提示訊息與簡碼區塊 ID 輸出改為正確跳脫，避免 XSS。
+*   **修正**：API 預設訊息模板與設定頁預設值不一致的問題；`processing` 通知與 `new_order` 共用去重鍵。
+
 = 1.2.1 = (2025-04-01)
 *   **新增**：新增 `[order-admin-link]` 簡碼，可在通知模板中顯示訂單的後台管理連結。
 

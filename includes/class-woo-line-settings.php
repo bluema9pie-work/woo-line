@@ -14,7 +14,10 @@ class Woo_Line_Settings {
     public function __construct() {
         add_action('admin_menu', array($this, 'add_admin_menu'));
         add_action('admin_init', array($this, 'settings_init'));
-        $this->options = get_option('woo_line_settings');
+        $this->options = get_option('woo_line_settings', array());
+        if (!is_array($this->options)) {
+            $this->options = array();
+        }
     }
 
     /**
@@ -189,11 +192,7 @@ class Woo_Line_Settings {
     }
 
     public function cancelled_message_template_render() {
-        $default_cancelled_template = "⚠️ 訂單已取消通知\n" .
-            "訂單編號: [order-id]\n" .
-            "訂購人: [billing_last_name][billing_first_name]\n" .
-            "取消訂單項目:\n[order-product]\n" .
-            "訂單金額: [total] 元";
+        $default_cancelled_template = $this->get_default_cancelled_message_template();
         
         $template = isset($this->options['cancelled_message_template']) ? $this->options['cancelled_message_template'] : $default_cancelled_template;
         ?>
@@ -228,17 +227,20 @@ class Woo_Line_Settings {
 
         $clear_group_id = isset($_POST['woo_line_settings']['clear_group_id']) ? $_POST['woo_line_settings']['clear_group_id'] : '0';
         
+        $existing_options = get_option('woo_line_settings', array());
+        if (!is_array($existing_options)) {
+            $existing_options = array();
+        }
+
         if (isset($input['channel_access_token']) && !defined('WOO_LINE_CHANNEL_ACCESS_TOKEN')) {
             $new_input['channel_access_token'] = sanitize_text_field($input['channel_access_token']);
         } else {
-            $existing_options = get_option('woo_line_settings');
             $new_input['channel_access_token'] = isset($existing_options['channel_access_token']) ? $existing_options['channel_access_token'] : '';
         }
 
         if (isset($input['channel_secret']) && !defined('WOO_LINE_CHANNEL_SECRET')) {
              $new_input['channel_secret'] = sanitize_text_field($input['channel_secret']);
         } else {
-            $existing_options = get_option('woo_line_settings');
              $new_input['channel_secret'] = isset($existing_options['channel_secret']) ? $existing_options['channel_secret'] : '';
         }
 
@@ -423,7 +425,7 @@ class Woo_Line_Settings {
             }
 
         } catch (Exception $e) {
-            $options = get_option('woo_line_settings');
+            $options = get_option('woo_line_settings', array());
             if (isset($options['enable_logging']) && $options['enable_logging'] === 'yes') {
                 error_log('WooLine Settings Error (get_available_fields): Exception caught. Error: ' . $e->getMessage());
             }
@@ -469,9 +471,9 @@ class Woo_Line_Settings {
                             <div class="shortcode-category">
                                 <div class="category-title" data-category-id="<?php echo esc_attr($category_id); ?>">
                                     <h4><?php echo esc_html($category); ?></h4>
-                                    <span class="toggle-icon" id="<?php echo $category_id; ?>-icon">-</span>
+                                    <span class="toggle-icon" id="<?php echo esc_attr($category_id); ?>-icon">-</span>
                                 </div>
-                                <div class="shortcode-grid" id="<?php echo $category_id; ?>-content">
+                                <div class="shortcode-grid" id="<?php echo esc_attr($category_id); ?>-content">
                                     <?php
                                     foreach ($items as $code => $info) {
                                         ?>
@@ -584,6 +586,6 @@ class Woo_Line_Settings {
 
     private function display_admin_notice($status, $message) {
         $class = ($status === 'success') ? 'notice-success' : 'notice-error';
-        echo '<div class="notice ' . $class . ' is-dismissible"><p>' . $message . '</p></div>';
+        echo '<div class="notice ' . esc_attr($class) . ' is-dismissible"><p>' . esc_html($message) . '</p></div>';
     }
 } 
