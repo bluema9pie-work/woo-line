@@ -9,6 +9,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Woo_Line_Order_Hooks {
 
+    /**
+     * 外掛設定選項
+     *
+     * @var array
+     */
     private $options;
 
     public function __construct() {
@@ -21,27 +26,31 @@ class Woo_Line_Order_Hooks {
 
     /**
      * 設定訂單相關的勾點
+     *
+     * @return void
      */
     private function setup_hooks() {
-        // 移除舊的勾點 (如果存在)
-        remove_action('woocommerce_checkout_order_processed', array($this, 'handle_new_order_notification'), 10);
-
         // 根據設定決定新訂單/處理中通知的觸發點
         $trigger_event = isset($this->options['trigger_event']) ? $this->options['trigger_event'] : 'new_order';
         if ($trigger_event === 'new_order') {
+            // 同時支援傳統 Shortcode 結帳與區塊結帳 (Checkout Block / Store API)
             add_action('woocommerce_checkout_order_processed', array($this, 'handle_new_order_notification'), 10, 1);
-             // 如果主要觸發是新訂單建立，狀態變更時只需要監聽取消
-             add_action('woocommerce_order_status_changed', array($this, 'handle_order_status_changed_cancel_only'), 10, 3);
+            add_action('woocommerce_store_api_checkout_order_processed', array($this, 'handle_new_order_notification'), 10, 1);
+            // 如果主要觸發是新訂單建立，狀態變更時只需要監聽取消
+            add_action('woocommerce_order_status_changed', array($this, 'handle_order_status_changed_cancel_only'), 10, 3);
         } elseif ($trigger_event === 'order_processing') {
-             // 如果主要觸發是處理中，則狀態變更時需要監聽處理中和取消
-             add_action('woocommerce_order_status_changed', array($this, 'handle_order_status_changed_processing_and_cancel'), 10, 3);
+            // 如果主要觸發是處理中，則狀態變更時需要監聽處理中和取消
+            add_action('woocommerce_order_status_changed', array($this, 'handle_order_status_changed_processing_and_cancel'), 10, 3);
         }
-
-        // 注意：原有的 add_action('woocommerce_order_status_changed', ...) 會被上面的條件式 add_action 取代
     }
 
     /**
      * 處理訂單狀態變更：只監聽取消狀態
+     *
+     * @param int    $order_id   訂單 ID
+     * @param string $old_status 變更前的訂單狀態
+     * @param string $new_status 變更後的訂單狀態
+     * @return void
      */
     public function handle_order_status_changed_cancel_only($order_id, $old_status, $new_status) {
         // 檢查是否啟用取消通知
@@ -54,6 +63,11 @@ class Woo_Line_Order_Hooks {
     
     /**
      * 處理訂單狀態變更：監聽處理中和取消狀態
+     *
+     * @param int    $order_id   訂單 ID
+     * @param string $old_status 變更前的訂單狀態
+     * @param string $new_status 變更後的訂單狀態
+     * @return void
      */
     public function handle_order_status_changed_processing_and_cancel($order_id, $old_status, $new_status) {
          // 檢查是否啟用取消通知
@@ -74,11 +88,17 @@ class Woo_Line_Order_Hooks {
     }
 
     /**
-     * 處理新訂單通知 (結帳完成時觸發)
+     * 處理新訂單通知 (結帳完成時觸發，相容傳統結帳傳入訂單 ID 與區塊結帳傳入 WC_Order 物件)
      * 只有當 trigger_event 設為 'new_order' 時，此函式才應被掛載和執行
+     *
+     * @param int|WC_Order $order_or_id 訂單 ID 或訂單物件
+     * @return void
      */
-    public function handle_new_order_notification($order_id) {
-        // 不需要再檢查 _should_send_notification，因為此函式被掛載就代表設定是要在此觸發
+    public function handle_new_order_notification($order_or_id) {
+        $order_id = ($order_or_id instanceof WC_Order) ? $order_or_id->get_id() : absint($order_or_id);
+        if (!$order_id) {
+            return;
+        }
         Woo_Line_Api::send_notification($order_id, 'new_order');
     }
 } 

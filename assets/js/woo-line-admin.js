@@ -1,17 +1,25 @@
+const wooLineCopyTimers = new WeakMap();
+
 document.addEventListener('DOMContentLoaded', function() {
+    const l10n = (typeof wooLineAdminData !== 'undefined' && wooLineAdminData && wooLineAdminData.l10n)
+        ? wooLineAdminData.l10n
+        : {};
 
     // --- Group ID Clear Button Logic ---
     const clearGroupIdButton = document.getElementById('clear_group_id_button');
     const groupIdSelect = document.getElementById('woo_line_group_id_select');
     const clearGroupIdFlag = document.getElementById('clear_group_id_flag');
 
-    if (clearGroupIdButton && groupIdSelect && clearGroupIdFlag && wooLineAdminData && wooLineAdminData.l10n) {
-        clearGroupIdButton.addEventListener('click', function(e) {
-            if (confirm(wooLineAdminData.l10n.confirmClearGroupId)) {
+    if (clearGroupIdButton && groupIdSelect && clearGroupIdFlag) {
+        clearGroupIdButton.addEventListener('click', function() {
+            const confirmMsg = l10n.confirmClearGroupId || '您確定要清除已選擇的 LINE 群組 ID 嗎？';
+            if (confirm(confirmMsg)) {
                 groupIdSelect.value = '';
                 clearGroupIdFlag.value = '1';
                 this.disabled = true;
-                alert(wooLineAdminData.l10n.groupIdCleared);
+                if (l10n.groupIdCleared) {
+                    alert(l10n.groupIdCleared);
+                }
             }
         });
 
@@ -40,16 +48,16 @@ document.addEventListener('DOMContentLoaded', function() {
         codeElement.addEventListener('click', function() {
             const shortcode = this.dataset.shortcode;
             if (shortcode) {
-                copyShortcode(this, shortcode);
+                copyShortcode(this, shortcode, l10n);
             }
         });
     });
 
     // --- Webhook URL Copy Logic ---
     const webhookUrlElement = document.getElementById('webhook-url');
-    if (webhookUrlElement && wooLineAdminData && wooLineAdminData.l10n) {
+    if (webhookUrlElement) {
         webhookUrlElement.addEventListener('click', function() {
-            copyWebhookUrl(this);
+            copyWebhookUrl(this, l10n);
         });
     }
 
@@ -69,58 +77,113 @@ function toggleCategory(categoryId) {
     }
 }
 
-function copyShortcode(element, shortcode) {
-    navigator.clipboard.writeText(shortcode).then(() => {
-        const originalText = element.textContent;
-        const originalBackground = element.style.backgroundColor;
-        const originalColor = element.style.color;
+function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(text).catch(() => fallbackCopyText(text));
+    }
+    return fallbackCopyText(text);
+}
 
-        element.textContent = wooLineAdminData.l10n.copied; // Use localized string
-        element.style.backgroundColor = '#d1e7dd';
-        element.style.color = '#0f5132';
+function fallbackCopyText(text) {
+    return new Promise((resolve, reject) => {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.top = '-9999px';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
 
-        setTimeout(() => {
-            element.textContent = originalText;
-            element.style.backgroundColor = originalBackground || ''; // Revert or remove
-            element.style.color = originalColor || '';
-        }, 1500);
-    }).catch(err => {
-        console.error('無法複製簡碼: ', err);
-        // Optionally provide feedback to the user about the failure
+        try {
+            const succeeded = document.execCommand('copy');
+            document.body.removeChild(textarea);
+            if (succeeded) {
+                resolve();
+            } else {
+                reject(new Error('execCommand copy failed'));
+            }
+        } catch (err) {
+            document.body.removeChild(textarea);
+            reject(err);
+        }
     });
 }
 
-function copyWebhookUrl(element) {
+function copyShortcode(element, shortcode, l10n) {
+    const copiedLabel = (l10n && l10n.copied) ? l10n.copied : '已複製！';
+
+    copyTextToClipboard(shortcode).then(() => {
+        const previousTimer = wooLineCopyTimers.get(element);
+        if (previousTimer) {
+            clearTimeout(previousTimer);
+        }
+
+        element.textContent = copiedLabel;
+        element.style.backgroundColor = '#d1e7dd';
+        element.style.color = '#0f5132';
+
+        const timerId = setTimeout(() => {
+            element.textContent = element.dataset.shortcode || shortcode;
+            element.style.backgroundColor = '';
+            element.style.color = '';
+            wooLineCopyTimers.delete(element);
+        }, 1500);
+        wooLineCopyTimers.set(element, timerId);
+    }).catch(err => {
+        console.error('無法複製簡碼: ', err);
+    });
+}
+
+function copyWebhookUrl(element, l10n) {
     const url = element.textContent.trim();
     const tooltip = document.getElementById('webhook-copy-tooltip');
+    const copiedLabel = (l10n && l10n.copied) ? l10n.copied : '已複製！';
+    const copyFailedLabel = (l10n && l10n.copyFailed) ? l10n.copyFailed : '複製失敗！';
 
-    navigator.clipboard.writeText(url).then(() => {
-        const originalBackground = element.style.backgroundColor;
+    copyTextToClipboard(url).then(() => {
+        const previousTimer = wooLineCopyTimers.get(element);
+        if (previousTimer) {
+            clearTimeout(previousTimer);
+        }
+
         element.style.backgroundColor = '#e2e4e7';
 
         if (tooltip) {
-            tooltip.textContent = wooLineAdminData.l10n.copied; // Use localized string
+            tooltip.textContent = copiedLabel;
+            tooltip.style.backgroundColor = '';
+            tooltip.style.color = '';
             tooltip.style.display = 'block';
         }
 
-        setTimeout(() => {
-            element.style.backgroundColor = originalBackground || '';
-             if (tooltip) {
-                 tooltip.style.display = 'none';
-             }
+        const timerId = setTimeout(() => {
+            element.style.backgroundColor = '';
+            if (tooltip) {
+                tooltip.style.display = 'none';
+            }
+            wooLineCopyTimers.delete(element);
         }, 2000);
+        wooLineCopyTimers.set(element, timerId);
     }).catch(err => {
         console.error('無法複製 Webhook URL: ', err);
+        const previousTimer = wooLineCopyTimers.get(element);
+        if (previousTimer) {
+            clearTimeout(previousTimer);
+        }
+
         if (tooltip) {
-            tooltip.textContent = wooLineAdminData.l10n.copyFailed; // Use localized string
+            tooltip.textContent = copyFailedLabel;
             tooltip.style.display = 'block';
             tooltip.style.backgroundColor = '#f8d7da';
             tooltip.style.color = '#842029';
-             setTimeout(() => {
-                 tooltip.style.display = 'none';
-                 tooltip.style.backgroundColor = ''; // Reset style
-                 tooltip.style.color = '';
-             }, 3000);
+
+            const timerId = setTimeout(() => {
+                tooltip.style.display = 'none';
+                tooltip.style.backgroundColor = '';
+                tooltip.style.color = '';
+                wooLineCopyTimers.delete(element);
+            }, 3000);
+            wooLineCopyTimers.set(element, timerId);
         }
     });
 } 

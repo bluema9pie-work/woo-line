@@ -1,0 +1,3 @@
+# 本機 IDE 靜態分析用 stubs 與編輯器設定，不納入外掛版本控制
+.ide-stubs/
+.vscode/

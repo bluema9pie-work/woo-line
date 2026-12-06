@@ -9,6 +9,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Woo_Line_Settings {
 
+    /**
+     * 外掛設定選項
+     *
+     * @var array
+     */
     private $options;
 
     public function __construct() {
@@ -22,6 +27,8 @@ class Woo_Line_Settings {
 
     /**
      * 註冊後台選單頁面
+     *
+     * @return void
      */
     public function add_admin_menu() {
         add_options_page(
@@ -35,6 +42,8 @@ class Woo_Line_Settings {
 
     /**
      * 初始化外掛設定欄位和區段
+     *
+     * @return void
      */
     public function settings_init() {
         register_setting(
@@ -92,10 +101,16 @@ class Woo_Line_Settings {
         }
     }
 
+    /**
+     * @return void
+     */
     public function settings_section_callback() {
         echo '請輸入您的 LINE Messaging API 相關設定';
     }
 
+    /**
+     * @return void
+     */
     public function channel_access_token_render() {
         $disabled = defined('WOO_LINE_CHANNEL_ACCESS_TOKEN');
         $value = $disabled ? '**********' : (isset($this->options['channel_access_token']) ? esc_attr($this->options['channel_access_token']) : '');
@@ -114,6 +129,9 @@ class Woo_Line_Settings {
         <?php
     }
 
+    /**
+     * @return void
+     */
     public function channel_secret_render() {
         $disabled = defined('WOO_LINE_CHANNEL_SECRET');
         $value = $disabled ? '**********' : (isset($this->options['channel_secret']) ? esc_attr($this->options['channel_secret']) : '');
@@ -132,12 +150,23 @@ class Woo_Line_Settings {
         <?php
     }
 
+    /**
+     * @return void
+     */
     public function group_id_render() {
         $groups = get_option('woo_line_groups', array());
+        if (!is_array($groups)) {
+            $groups = array();
+        }
         $current_group_id = isset($this->options['group_id']) ? $this->options['group_id'] : '';
         ?>
         <select name='woo_line_settings[group_id]' id='woo_line_group_id_select'>
             <option value=''><?php _e('請選擇群組', 'woo-line-notification'); ?></option>
+            <?php if ($current_group_id !== '' && !isset($groups[$current_group_id])): ?>
+                <option value='<?php echo esc_attr($current_group_id); ?>' selected='selected'>
+                    <?php echo esc_html(sprintf(__('已儲存的群組 (%s)', 'woo-line-notification'), $current_group_id)); ?>
+                </option>
+            <?php endif; ?>
             <?php foreach ($groups as $group_id => $group_name): ?>
                 <option value='<?php echo esc_attr($group_id); ?>' <?php selected($current_group_id, $group_id); ?>>
                     <?php echo esc_html($group_name); ?> (<?php echo esc_html($group_id); ?>)
@@ -159,6 +188,9 @@ class Woo_Line_Settings {
         <?php
     }
 
+    /**
+     * @return void
+     */
     public function notification_triggers_render() {
         $trigger_event = isset($this->options['trigger_event']) ? $this->options['trigger_event'] : 'new_order';
         $notify_on_cancel = isset($this->options['notify_on_cancel']) && $this->options['notify_on_cancel'] === 'yes';
@@ -191,6 +223,9 @@ class Woo_Line_Settings {
         <?php
     }
 
+    /**
+     * @return void
+     */
     public function cancelled_message_template_render() {
         $default_cancelled_template = $this->get_default_cancelled_message_template();
         
@@ -207,6 +242,9 @@ class Woo_Line_Settings {
         <?php
     }
 
+    /**
+     * @return void
+     */
     public function enable_logging_render() {
         $checked = isset($this->options['enable_logging']) && $this->options['enable_logging'] === 'yes';
         ?>
@@ -223,9 +261,12 @@ class Woo_Line_Settings {
      * @return array 清理過的設定值
      */
     public function sanitize_settings($input) {
+        if (!is_array($input)) {
+            $input = array();
+        }
         $new_input = array();
 
-        $clear_group_id = isset($_POST['woo_line_settings']['clear_group_id']) ? $_POST['woo_line_settings']['clear_group_id'] : '0';
+        $clear_group_id = isset($input['clear_group_id']) ? (string) $input['clear_group_id'] : '0';
         
         $existing_options = get_option('woo_line_settings', array());
         if (!is_array($existing_options)) {
@@ -252,7 +293,7 @@ class Woo_Line_Settings {
             $new_input['group_id'] = '';
         }
         
-        if (isset($input['trigger_event']) && in_array($input['trigger_event'], ['new_order', 'order_processing'])) {
+        if (isset($input['trigger_event']) && in_array($input['trigger_event'], array('new_order', 'order_processing'), true)) {
             $new_input['trigger_event'] = sanitize_key($input['trigger_event']);
         } else {
             $new_input['trigger_event'] = 'new_order';
@@ -285,16 +326,28 @@ class Woo_Line_Settings {
         return $new_input;
     }
     
+    /**
+     * 取得預設的新訂單模板
+     *
+     * @return string
+     */
     private function get_default_message_template() {
         return "🔔 您有新訂單！\n訂單編號: [order-id]\n訂購時間: [order-time]\n訂購人: [order-name]\n訂購項目:\n[order-product]\n付款方式: [payment-method]\n總金額: [total] 元\n訂單備註: [customer_note]";
     }
     
+    /**
+     * 取得預設的取消訂單模板
+     *
+     * @return string
+     */
     private function get_default_cancelled_message_template() {
         return "⚠️ 訂單已取消通知！\n訂單編號: [order-id]\n訂購人: [billing_last_name][billing_first_name]\n取消訂單項目:\n[order-product]\n訂單金額: [total] 元";
     }
 
     /**
      * 取得所有可用於訊息模板中的欄位 (包含從最新訂單動態讀取的欄位)
+     *
+     * @return array
      */
     private function get_available_fields() {
         $fields = array(
@@ -305,7 +358,7 @@ class Woo_Line_Settings {
                 ),
                 '[order-time]' => array(
                     '說明' => '訂購時間',
-                    '範例' => date('Y-m-d H:i:s')
+                    '範例' => wp_date('Y-m-d H:i:s')
                 ),
                 '[order-name]' => array(
                     '說明' => '訂購人',
@@ -345,13 +398,14 @@ class Woo_Line_Settings {
         // 嘗試取得最新的訂單來分析其他可用欄位
         try {
             $orders = wc_get_orders(array(
+                'type' => 'shop_order',
                 'limit' => 1,
                 'orderby' => 'date',
                 'order' => 'DESC',
                 'status' => array_keys(wc_get_order_statuses())
             ));
 
-            if (!empty($orders)) {
+            if (!empty($orders) && is_array($orders)) {
                 $order = $orders[0];
 
                 if (!$order instanceof WC_Order) {
@@ -440,6 +494,8 @@ class Woo_Line_Settings {
 
     /**
      * 渲染訊息模板編輯器 (包含簡碼列表)
+     *
+     * @return void
      */
     public function message_template_render() {
         $default_template = $this->get_default_message_template();
@@ -465,8 +521,16 @@ class Woo_Line_Settings {
                     <div id="shortcodesList">
                         <?php
                         $fields = $this->get_available_fields();
+                        $category_slugs = array(
+                            '預設項目' => 'default',
+                            '購買人欄位' => 'billing',
+                            '收件人欄位' => 'shipping',
+                            '自訂欄位 (來自訂單 Meta)' => 'custom-meta'
+                        );
                         foreach ($fields as $category => $items) {
-                            $category_id = sanitize_title($category);
+                            $category_id = isset($category_slugs[$category])
+                                ? 'woo-line-cat-' . $category_slugs[$category]
+                                : 'woo-line-cat-' . substr(md5($category), 0, 8);
                             ?>
                             <div class="shortcode-category">
                                 <div class="category-title" data-category-id="<?php echo esc_attr($category_id); ?>">
@@ -499,8 +563,14 @@ class Woo_Line_Settings {
 
     /**
      * 渲染設定頁面整體結構
+     *
+     * @return void
      */
     public function options_page() {
+        if (!current_user_can('manage_options')) {
+            return;
+        }
+
         // 處理清除已儲存群組列表的請求
         if (isset($_POST['clear_stored_groups']) && check_admin_referer('clear_stored_groups_action', 'clear_groups_nonce')) {
             if (delete_option('woo_line_groups')) {
@@ -584,6 +654,13 @@ class Woo_Line_Settings {
         <?php
     }
 
+    /**
+     * 顯示後台通知訊息
+     *
+     * @param string $status  通知狀態 ('success' 或 'error')
+     * @param string $message 通知訊息內容
+     * @return void
+     */
     private function display_admin_notice($status, $message) {
         $class = ($status === 'success') ? 'notice-success' : 'notice-error';
         echo '<div class="notice ' . esc_attr($class) . ' is-dismissible"><p>' . esc_html($message) . '</p></div>';

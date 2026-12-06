@@ -82,6 +82,16 @@
 
 ## 📜 更新日誌 (Changelog)
 
+= 1.3.0 = (2026-12-06)
+*   **新增**：支援 WooCommerce 區塊結帳（Checkout Block / Store API）新訂單通知，並正式宣告相容於 WooCommerce HPOS（高效能訂單儲存空間）。
+*   **新增**：加入原子防重發鎖機制（支援外部物件快取與資料庫 UNIQUE 鍵）與過期鎖自動恢復，避免並發請求造成重複推播。
+*   **改進**：LINE 訊息超過 5,000 字元上限時，依 UTF-16 code units 自動安全截斷，避免含 emoji 或多位元組中文字的長訊息被 API 拒收。
+*   **改進**：`[order-id]` 改用 `$order->get_order_number()`、`[total]` 依 WooCommerce 價格小數位數格式化、`[order-admin-link]` 依 HPOS 狀態動態組合連結（避免前台／Webhook 權限不足時回傳空值或含 HTML 實體）。
+*   **改進**：簡碼替換改為單次 `strtr()` 並正規化換行與多餘空行，避免二次替換或誤刪客戶備註中的中括號文字。
+*   **改進**：後台一鍵複製新增非 HTTPS 環境 fallback 與連點計時器防閃爍，並移除後台腳本多餘的 jQuery 相依。
+*   **修正**：語系載入移至 `init` 階段以符合 WordPress 6.7+ 規範；後台設定頁補齊權限檢查與已儲存群組回退顯示。
+*   **修正**：強化 API JSON 回應解析、Webhook 群組名稱邊界值、以及最新訂單查詢排除退款單等防護，並補齊所有 PHP 函式型別標註。
+
 = 1.2.2 = (2026-07-21)
 *   **修正**：Webhook `leave` 事件因邏輯錯誤永遠不會從群組列表移除已離開的群組。
 *   **修正**：訂單通知去重改用訂單物件 meta API，相容 WooCommerce HPOS。
